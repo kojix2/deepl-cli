@@ -1,4 +1,13 @@
 module DeepL
+  {% if flag?(:windows) %}
+    @[Link("kernel32")]
+    private lib LibWindowsLocale
+      LOCALE_NAME_MAX_LENGTH = 85
+
+      fun get_user_default_locale_name = GetUserDefaultLocaleName(buffer : UInt16*, size : Int32) : Int32
+    end
+  {% end %}
+
   class Config
     DEFAULT_TARGET_LANG = "EN"
 
@@ -63,10 +72,14 @@ module DeepL
       nil
     end
 
-    private def self.detect_windows_language : String?
-      # CultureInfo.Name keeps the region and script, e.g. en-GB or zh-Hant-TW.
-      command_result = `powershell -Command "[System.Globalization.CultureInfo]::CurrentCulture.Name"`
-      locale_to_language_code(command_result)
-    end
+    {% if flag?(:windows) %}
+      private def self.detect_windows_language : String?
+        buffer = uninitialized UInt16[LibWindowsLocale::LOCALE_NAME_MAX_LENGTH]
+        length = LibWindowsLocale.get_user_default_locale_name(buffer.to_unsafe, buffer.size)
+        return if length == 0
+
+        locale_to_language_code(String.from_utf16(buffer.to_slice[0, length - 1]))
+      end
+    {% end %}
   end
 end
