@@ -408,8 +408,14 @@ module DeepL
     end
 
     def download_translated_document
-      translator = DeepL::Translator.new
       output_file = option.output_file || raise "Output file is not specified"
+      if (handle_file = option.document_handle_file) &&
+         (output_info = File.info?(output_file)) &&
+         (handle_info = File.info?(handle_file)) && output_info.same_file?(handle_info)
+        raise ArgumentError.new("Output file and document handle file must be different.")
+      end
+
+      translator = DeepL::Translator.new
       document_handle = document_handle_from_options
       translator.translate_document_download(document_handle, output_file)
     end

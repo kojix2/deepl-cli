@@ -35,6 +35,24 @@ private def safety_glossary : DeepL::MultilingualGlossaryInfo
 end
 
 describe "CLI safety" do
+  it "rejects using the document handle as the download destination" do
+    handle = Path[File.tempname("deepl-handle", ".json")]
+    contents = %({"document_id":"id"})
+    File.write(handle, contents)
+    begin
+      cli = DeepL::CLI.new
+      cli.option.document_handle_file = handle
+      cli.option.output_file = handle.parent / "." / handle.basename
+
+      expect_raises(ArgumentError, "Output file and document handle file must be different.") do
+        cli.download_translated_document
+      end
+      File.read(handle).should eq(contents)
+    ensure
+      File.delete?(handle)
+    end
+  end
+
   it "preserves a received document and reports its location when publication fails" do
     dir = File.tempname("deepl-cli-recovery")
     Dir.mkdir(dir, 0o700)
