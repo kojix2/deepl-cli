@@ -48,7 +48,6 @@ module DeepL
           if text.empty?
             raise ParseError.new("Clipboard is empty.")
           end
-          STDERR.puts "[deepl-cli] Input text from clipboard: \n#{text}\n\n"
           opt.input_text = text
         end
       {% end %}
