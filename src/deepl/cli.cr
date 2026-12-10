@@ -376,10 +376,14 @@ module DeepL
                      return
                    end
 
-      target = glossary_base_language(option.target_lang)
+      target = normalize_glossary_language(option.target_lang)
+      base_target = glossary_base_language(target)
       candidates = glossaries.map do |item|
         item.dictionaries
-          .select { |dictionary| glossary_base_language(dictionary.target_lang) == target }
+          .select do |dictionary|
+            dictionary_target = normalize_glossary_language(dictionary.target_lang)
+            dictionary_target == target || dictionary_target == base_target
+          end
           .map { |dictionary| glossary_base_language(dictionary.source_lang) }
           .uniq!
       end

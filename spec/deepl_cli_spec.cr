@@ -204,6 +204,34 @@ describe DeepL do
     body["glossary_id"].as_s.should eq("glossary-1")
   end
 
+  it "infers the source language from the requested glossary target variant" do
+    glossary = %({"glossary_id":"glossary-1","name":"MyGlossary","dictionaries":[{"source_lang":"en","target_lang":"pt-BR"},{"source_lang":"es","target_lang":"pt-PT"}],"creation_time":"2026-09-23T00:00:00Z"})
+    server = ScriptedServer.new([
+      ScriptedServer::Response.new(200, glossary, {"Content-Type" => "application/json"}),
+      ScriptedServer::Response.new(200, %({"translations":[{"detected_source_language":"EN","text":"Olá"}]}), {"Content-Type" => "application/json"}),
+    ])
+    stdout = IO::Memory.new
+    stderr = IO::Memory.new
+
+    begin
+      status = Process.run(
+        "crystal",
+        ["run", "src/cli.cr", "--", "text", "--input", "hello", "--to", "PT-BR", "--glossary-id", "glossary-1"],
+        env: cli_test_env(server),
+        output: stdout,
+        error: stderr,
+      )
+    ensure
+      server.close
+    end
+
+    status.success?.should be_true
+    stdout.to_s.should eq("Olá\n")
+    body = JSON.parse(server.requests.last.body)
+    body["source_lang"].as_s.should eq("EN")
+    body["target_lang"].as_s.should eq("PT-BR")
+  end
+
   it "requires --from when the glossary source language is ambiguous" do
     glossary = %({"glossary_id":"glossary-1","name":"MyGlossary","dictionaries":[{"source_lang":"en","target_lang":"ja"},{"source_lang":"de","target_lang":"ja"}],"creation_time":"2026-09-23T00:00:00Z"})
     server = ScriptedServer.new([
