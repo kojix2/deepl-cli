@@ -111,16 +111,16 @@ module DeepL
     end
 
     private def prepared_input_text : String
-      option.input_text = ARGF.gets_to_end if option.input_text.empty?
-      option.input_text = remove_ansi_escape_codes(option.input_text) if option.no_ansi?
-      option.input_text
+      text = option.input_text || ARGF.gets_to_end
+      text = remove_ansi_escape_codes(text) if option.no_ansi?
+      raise ArgumentError.new("No input text was provided.") if text.blank?
+      text
     end
 
     def translate_text
       validate_translation_options
       input_text = prepared_input_text
       translator = DeepL::Translator.new
-      infer_source_lang_from_glossaries(translator)
 
       result = with_spinner do
         translator.translate_text(
@@ -235,7 +235,7 @@ module DeepL
     end
 
     def translate_document
-      raise "Invalid option: -i --input" unless option.input_text.empty?
+      raise "Invalid option: -i --input" if option.input_text
       abort_with_help("Input file is not specified") if ARGV.empty?
       validate_translation_options
       validate_document_polling_options
@@ -302,7 +302,7 @@ module DeepL
     end
 
     def upload_document_to_translate
-      raise "Invalid option: -i --input" unless option.input_text.empty?
+      raise "Invalid option: -i --input" if option.input_text
       abort_with_help("Input file is not specified") if ARGV.empty?
       validate_translation_options
       option.input_path = Path[ARGV.shift]
@@ -360,8 +360,8 @@ module DeepL
       end
     end
 
-    # DeepL requires source_lang with glossaries. When --from is omitted, use
-    # the only source language the glossaries define for the target language.
+    # Document translation requires source_lang with glossaries. When --from is
+    # omitted, use the only source language common to the matching dictionaries.
     private def infer_source_lang_from_glossaries(translator : Translator) : Nil
       return if option.source_lang
 
@@ -606,13 +606,13 @@ module DeepL
       if option.glossary_name.nil? && input_path
         option.glossary_name = input_path.stem
       end
-      option.input_text = ARGF.gets_to_end
+      entries = ARGF.gets_to_end
 
       translator = DeepL::Translator.new
       dict = DeepL::GlossaryDictionary.new(
         normalize_glossary_language(option.source_lang) || raise("Source language is required (-f)"),
         normalize_glossary_language(option.target_lang),
-        option.input_text,
+        entries,
         entry_format
       )
       translator.create_multilingual_glossary(
@@ -945,13 +945,21 @@ module DeepL
         if product_type = product.product_type
           output.puts "    product_type: #{product_type}"
         end
-        if billing_unit = product.billing_unit
+        billing_unit = product.billing_unit
+        api_key_unit_count = product.api_key_unit_count
+        account_unit_count = product.account_unit_count
+        if billing_unit.nil? || billing_unit == "characters"
+          api_key_unit_count ||= product.api_key_character_count
+          account_unit_count ||= product.character_count
+          billing_unit ||= "characters" if product.api_key_character_count || product.character_count
+        end
+        if billing_unit
           output.puts "    billing_unit: #{billing_unit}"
         end
-        if api_key_unit_count = product.api_key_unit_count
+        if api_key_unit_count
           output.puts "    api_key_unit_count: #{api_key_unit_count}"
         end
-        if account_unit_count = product.account_unit_count
+        if account_unit_count
           output.puts "    account_unit_count: #{account_unit_count}"
         end
       end

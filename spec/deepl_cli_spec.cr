@@ -76,6 +76,23 @@ describe DeepL do
     UsagePrinter.new.render_products(usage).should eq("")
   end
 
+  it "prints legacy per-product character counts when unit counts are missing" do
+    usage = DeepL::UsagePro.from_json(<<-JSON)
+      {
+        "products": [
+          {"product_type":"translate","character_count":120,"api_key_character_count":0},
+          {"product_type":"write","billing_unit":"characters","account_unit_count":8,"api_key_character_count":3},
+          {"product_type":"speechToText","billing_unit":"minutes","character_count":200}
+        ]
+      }
+      JSON
+
+    output = UsagePrinter.new.render_products(usage)
+    output.should contain("product_type: translate\n    billing_unit: characters\n    api_key_unit_count: 0\n    account_unit_count: 120\n")
+    output.should contain("product_type: write\n    billing_unit: characters\n    api_key_unit_count: 3\n    account_unit_count: 8\n")
+    output.should end_with("product_type: speechToText\n    billing_unit: minutes\n")
+  end
+
   it "forwards current text translation options with default XML outline detection" do
     server = ScriptedServer.new([
       ScriptedServer::Response.new(
@@ -167,8 +184,8 @@ describe DeepL do
     end
   end
 
-  it "infers the source language from the glossary when --from is omitted" do
-    glossaries = %({"glossaries":[{"glossary_id":"glossary-1","name":"MyGlossary","dictionaries":[{"source_lang":"en","target_lang":"ja"},{"source_lang":"de","target_lang":"fr"}],"creation_time":"2026-09-23T00:00:00Z"}]})
+  it "lets DeepL detect the text source language for a multilingual glossary by name" do
+    glossaries = %({"glossaries":[{"glossary_id":"glossary-1","name":"MyGlossary","dictionaries":[{"source_lang":"en","target_lang":"ja"},{"source_lang":"de","target_lang":"ja"}],"creation_time":"2026-09-23T00:00:00Z"}]})
     server = ScriptedServer.new([
       ScriptedServer::Response.new(200, glossaries, {"Content-Type" => "application/json"}),
       ScriptedServer::Response.new(
@@ -183,7 +200,7 @@ describe DeepL do
     begin
       status = Process.run(
         "crystal",
-        ["run", "src/cli.cr", "--", "text", "--input", "hello", "--to", "JA", "-g", "MyGlossary"],
+        ["run", "src/cli.cr", "--", "text", "--input", "hello", "--to", "JA", "-g", "MyGlossary", "-D"],
         env: cli_test_env(server),
         output: stdout,
         error: stderr
@@ -194,20 +211,73 @@ describe DeepL do
 
     status.success?.should be_true
     stdout.to_s.should eq("こんにちは\n")
-    stderr.to_s.should contain("Source language from glossary: EN")
+    stderr.to_s.should contain("Detected source language: EN")
     server.requests.map { |request| {request.method, request.resource.split('?').first} }.should eq([
       {"GET", "/v3/glossaries"},
       {"POST", "/v2/translate"},
     ])
     body = JSON.parse(server.requests.last.body)
-    body["source_lang"].as_s.should eq("EN")
+    body["source_lang"]?.should be_nil
     body["glossary_id"].as_s.should eq("glossary-1")
   end
 
-  it "infers the source language from the requested glossary target variant" do
+  it "infers the document source language from the requested glossary target variant" do
     glossary = %({"glossary_id":"glossary-1","name":"MyGlossary","dictionaries":[{"source_lang":"en","target_lang":"pt-BR"},{"source_lang":"es","target_lang":"pt-PT"}],"creation_time":"2026-09-23T00:00:00Z"})
     server = ScriptedServer.new([
       ScriptedServer::Response.new(200, glossary, {"Content-Type" => "application/json"}),
+      ScriptedServer::Response.new(200, %({"document_id":"document-id","document_key":"document-key"}), {"Content-Type" => "application/json"}),
+    ])
+    stderr = IO::Memory.new
+    handle_path = File.tempname("deepl-cli-glossary", ".json")
+
+    begin
+      status = Process.run(
+        "crystal",
+        ["run", "src/cli.cr", "--", "doc", "--upload-only", "--handle", handle_path, "--to", "PT-BR", "--glossary-id", "glossary-1", "spec/fixtures/proton_beams.txt"],
+        env: cli_test_env(server),
+        error: stderr,
+      )
+    ensure
+      server.close
+      File.delete?(handle_path)
+    end
+
+    status.success?.should be_true
+    server.requests.map(&.resource).should eq(["/v3/glossaries/glossary-1", "/v2/document"])
+    body = server.requests.last.body
+    body.should contain("name=\"source_lang\"\r\n\r\nEN\r\n")
+    body.should contain("name=\"target_lang\"\r\n\r\nPT-BR\r\n")
+  end
+
+  it "requires --from when the document glossary source language is ambiguous" do
+    glossary = %({"glossary_id":"glossary-1","name":"MyGlossary","dictionaries":[{"source_lang":"en","target_lang":"ja"},{"source_lang":"de","target_lang":"ja"}],"creation_time":"2026-09-23T00:00:00Z"})
+    server = ScriptedServer.new([
+      ScriptedServer::Response.new(200, glossary, {"Content-Type" => "application/json"}),
+    ])
+    stderr = IO::Memory.new
+    handle_path = File.tempname("deepl-cli-glossary", ".json")
+
+    begin
+      status = Process.run(
+        "crystal",
+        ["run", "src/cli.cr", "--", "doc", "--upload-only", "--handle", handle_path, "--to", "JA", "--glossary-id", "glossary-1", "spec/fixtures/proton_beams.txt"],
+        env: cli_test_env(server),
+        error: stderr
+      )
+    ensure
+      server.close
+      File.delete?(handle_path)
+    end
+
+    status.success?.should be_false
+    stderr.to_s.should contain("multiple source languages for JA (EN, DE). Specify --from.")
+    server.requests.map { |request| {request.method, request.resource} }.should eq([
+      {"GET", "/v3/glossaries/glossary-1"},
+    ])
+  end
+
+  it "sends text glossary IDs without looking up their languages" do
+    server = ScriptedServer.new([
       ScriptedServer::Response.new(200, %({"translations":[{"detected_source_language":"EN","text":"Olá"}]}), {"Content-Type" => "application/json"}),
     ])
     stdout = IO::Memory.new
@@ -216,7 +286,7 @@ describe DeepL do
     begin
       status = Process.run(
         "crystal",
-        ["run", "src/cli.cr", "--", "text", "--input", "hello", "--to", "PT-BR", "--glossary-id", "glossary-1"],
+        ["run", "src/cli.cr", "--", "text", "--input", "hello", "--to", "PT-BR", "--glossary-id", "glossary-1,glossary-2"],
         env: cli_test_env(server),
         output: stdout,
         error: stderr,
@@ -227,34 +297,41 @@ describe DeepL do
 
     status.success?.should be_true
     stdout.to_s.should eq("Olá\n")
-    body = JSON.parse(server.requests.last.body)
-    body["source_lang"].as_s.should eq("EN")
-    body["target_lang"].as_s.should eq("PT-BR")
+    server.requests.map(&.resource).should eq(["/v2/translate"])
+    body = JSON.parse(server.requests.first.body)
+    body["source_lang"]?.should be_nil
+    body["glossary_ids"].as_a.map(&.as_s).should eq(["glossary-1", "glossary-2"])
   end
 
-  it "requires --from when the glossary source language is ambiguous" do
-    glossary = %({"glossary_id":"glossary-1","name":"MyGlossary","dictionaries":[{"source_lang":"en","target_lang":"ja"},{"source_lang":"de","target_lang":"ja"}],"creation_time":"2026-09-23T00:00:00Z"})
-    server = ScriptedServer.new([
-      ScriptedServer::Response.new(200, glossary, {"Content-Type" => "application/json"}),
-    ])
-    stderr = IO::Memory.new
+  it "rejects blank input before sending text to DeepL" do
+    server = ScriptedServer.new([] of ScriptedServer::Response)
+    cases = [
+      {["text"], " \t\n"},
+      {["rephrase", "--input", ""], "other text from stdin"},
+      {["correct", "--input", "\e[0m"], ""},
+    ]
 
     begin
-      status = Process.run(
-        "crystal",
-        ["run", "src/cli.cr", "--", "text", "--input", "hello", "--to", "JA", "--glossary-id", "glossary-1"],
-        env: cli_test_env(server),
-        error: stderr
-      )
+      cases.each do |args, input|
+        stdout = IO::Memory.new
+        stderr = IO::Memory.new
+        status = Process.run(
+          "crystal",
+          ["run", "src/cli.cr", "--"] + args,
+          env: cli_test_env(server),
+          input: IO::Memory.new(input),
+          output: stdout,
+          error: stderr,
+        )
+
+        status.success?.should be_false
+        stdout.to_s.should be_empty
+        stderr.to_s.should contain("No input text was provided.")
+      end
+      server.requests.should be_empty
     ensure
       server.close
     end
-
-    status.success?.should be_false
-    stderr.to_s.should contain("multiple source languages for JA (EN, DE). Specify --from.")
-    server.requests.map { |request| {request.method, request.resource} }.should eq([
-      {"GET", "/v3/glossaries/glossary-1"},
-    ])
   end
 
   it "normalizes CLI language codes for the Write API" do

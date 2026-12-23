@@ -248,9 +248,9 @@ deepl --from EN --to DE --glossary-id id-1,id-2 --input "Hello"
 # Equivalent: --glossary-id id-1 --glossary-id id-2
 ```
 
-DeepL requires a source language when a glossary is used. If `--from` is
-omitted, the CLI uses the glossary's source language for the target language.
-When that is ambiguous, specify `--from`.
+For text translation, DeepL detects the source language if `--from` is omitted.
+Every glossary must contain a dictionary for the detected language and the
+requested target language.
 
 To refer to the original text, you can use `tee dev/stderr`:
 
@@ -272,6 +272,10 @@ To use a glossary for translation:
 ```sh
 deepl doc -g myglossary -f pl
 ```
+
+For document translation, DeepL requires a source language with a glossary.
+If `--from` is omitted, the CLI can infer it when the selected glossaries
+share exactly one source language for the requested target.
 
 To translate a PDF document and save it in docx format:
 
