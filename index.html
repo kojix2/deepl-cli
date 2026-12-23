@@ -335,9 +335,9 @@ output by default.</p>
 supplied together, either comma-separated or by repeating <code>--glossary-id</code>:</p>
 <pre><code class="language-sh">deepl --from EN --to DE --glossary-id id-1,id-2 --input &quot;Hello&quot;
 # Equivalent: --glossary-id id-1 --glossary-id id-2</code></pre>
-<p>DeepL requires a source language when a glossary is used. If <code>--from</code> is
-omitted, the CLI uses the glossary's source language for the target language.
-When that is ambiguous, specify <code>--from</code>.</p>
+<p>For text translation, DeepL detects the source language if <code>--from</code> is omitted.
+Every glossary must contain a dictionary for the detected language and the
+requested target language.</p>
 <p>To refer to the original text, you can use <code>tee dev/stderr</code>:</p>
 <pre><code class="language-sh">fortune | tee /dev/stderr | deepl</code></pre>
 <h3><a id="translate-documents-1" class="anchor" href="#translate-documents-1">
@@ -350,6 +350,9 @@ When that is ambiguous, specify <code>--from</code>.</p>
 # The translated document will be saved as your_PT.pdf</code></pre>
 <p>To use a glossary for translation:</p>
 <pre><code class="language-sh">deepl doc -g myglossary -f pl</code></pre>
+<p>For document translation, DeepL requires a source language with a glossary.
+If <code>--from</code> is omitted, the CLI can infer it when the selected glossaries
+share exactly one source language for the requested target.</p>
 <p>To translate a PDF document and save it in docx format:</p>
 <pre><code class="language-sh">deepl doc input.pdf -O docx -o output.docx</code></pre>
 <p>Glossary IDs can also be used for document translation. A watermark can be
