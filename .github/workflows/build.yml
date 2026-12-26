@@ -15,8 +15,6 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
-          - os: macos-15-intel
-            target: x86_64-apple-darwin
           - os: macos-latest
             target: aarch64-apple-darwin
           - os: windows-latest
@@ -73,7 +71,7 @@ jobs:
           tar czf $PKG.tar.gz $PKG
 
       - name: Build on macOS
-        if: startsWith(matrix.target, 'x86_64-apple-darwin') || startsWith(matrix.target, 'aarch64-apple-darwin')
+        if: matrix.target == 'aarch64-apple-darwin'
         shell: bash
         run: |
           shards install --without-development --release

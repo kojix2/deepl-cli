@@ -13,7 +13,8 @@ DeepL CLI is a fast and lightweight command-line tool for using [DeepL API](http
 
 ### Download
 
-- Download the binary from the [Releases](https://github.com/kojix2/deepl-cli/releases)
+Download a binary for Linux (x86_64), Windows (x86_64), or macOS (Apple silicon) from [Releases](https://github.com/kojix2/deepl-cli/releases).
+The last release with an Intel Mac binary is [v0.7.1](https://github.com/kojix2/deepl-cli/releases/tag/v0.7.1).
 
 ### Homebrew
 
