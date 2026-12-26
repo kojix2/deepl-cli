@@ -1,0 +1,25 @@
+version: 2.0
+shards:
+  cookie_jar:
+    git: https://github.com/mamantoha/http-cookie_jar.git
+    version: 0.2.0
+
+  crest:
+    git: https://github.com/mamantoha/crest.git
+    version: 1.9.0
+
+  deepl:
+    git: https://github.com/kojix2/deepl.cr.git
+    version: 0.5.2
+
+  easyclip:
+    git: https://github.com/kojix2/easyclip.git
+    version: 0.2.0
+
+  http-client-digest_auth:
+    git: https://github.com/mamantoha/http-client-digest_auth.git
+    version: 0.6.0
+
+  http_proxy:
+    git: https://github.com/mamantoha/http_proxy.git
+    version: 0.17.1

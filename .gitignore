@@ -1,4 +1,5 @@
 bin/*
 *.lock
+!/shard.lock
 lib/*
 .shards
