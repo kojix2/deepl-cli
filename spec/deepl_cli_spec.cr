@@ -853,6 +853,44 @@ describe DeepL do
     end
   end
 
+  it "rejects using the source document as the output before uploading" do
+    dir = Path[File.tempname("deepl-cli-output-spec")]
+    Dir.mkdir(dir, 0o700)
+    input = dir / "original.txt"
+    hard_link = dir / "linked.txt"
+    symlink = dir / "symlink.txt"
+    begin
+      File.write(input, "original document")
+      File.link(input, hard_link)
+      outputs = [dir / "." / input.basename, hard_link]
+      {% if flag?(:unix) %}
+        File.symlink(input, symlink)
+        outputs << symlink
+      {% end %}
+
+      server = ScriptedServer.new([] of ScriptedServer::Response)
+      outputs.each do |output|
+        stderr = IO::Memory.new
+        status = Process.run(
+          "crystal", ["run", "src/cli.cr", "--", "doc", "-o", output.to_s, input.to_s],
+          env: cli_test_env(server), error: stderr,
+        )
+
+        status.exit_code.should eq(1)
+        stderr.to_s.should contain("Output file and input document must be different.")
+        server.requests.should be_empty
+        File.read(input).should eq("original document")
+        File.exists?("#{input}.deepl-handle.json").should be_false
+      end
+    ensure
+      server.try &.close
+      File.delete?(symlink)
+      File.delete?(hard_link)
+      File.delete?(input)
+      Dir.delete(dir)
+    end
+  end
+
   it "rejects a directory as the document handle before upload" do
     {false, true}.each do |upload_only|
       server = ScriptedServer.new([

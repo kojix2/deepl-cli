@@ -251,12 +251,7 @@ module DeepL
       handle_file = option.document_handle_file || default_document_handle_file
       remove_handle_file_after_download = option.document_handle_file.nil?
       check_document_handle_file_writable(handle_file)
-      if requested_output = option.output_file
-        if requested_output.basename == handle_file.basename &&
-           File.realpath(requested_output.parent) == File.realpath(handle_file.parent)
-          raise ArgumentError.new("Output file and document handle file must be different.")
-        end
-      end
+      validate_document_output(handle_file)
       infer_source_lang_from_glossaries(translator)
 
       with_spinner do
@@ -286,6 +281,20 @@ module DeepL
         end
         STDERR.puts avoid_spinner("[deepl-cli] Document saved as #{output_file}")
         delete_document_handle_file(handle_file) if remove_handle_file_after_download
+      end
+    end
+
+    private def validate_document_output(handle_file : Path) : Nil
+      return unless output_file = option.output_file
+
+      if (input_info = File.info?(option.input_path)) &&
+         (output_info = File.info?(output_file)) && input_info.same_file?(output_info)
+        raise ArgumentError.new("Output file and input document must be different.")
+      end
+
+      if output_file.basename == handle_file.basename &&
+         File.realpath(output_file.parent) == File.realpath(handle_file.parent)
+        raise ArgumentError.new("Output file and document handle file must be different.")
       end
     end
 
